@@ -1,0 +1,131 @@
+@page "/"
+@using Contingent.Domain
+@inject IHttpClientFactory Clients
+
+<PageTitle>Студенты · Учёт контингента</PageTitle>
+
+<div class="page-title">
+    <div><h1>Студенты</h1><p>Поиск по реестру, карточки и история движения</p></div>
+    <button class="primary" disabled="@Busy" @onclick="NewCard">Добавить студента</button>
+</div>
+
+@if (Error is not null) { <div role="alert" class="notice error">@Error</div> }
+@if (Message is not null) { <div role="status" class="notice">@Message</div> }
+@if (Busy) { <p role="status">Загрузка…</p> }
+
+<section class="panel" aria-labelledby="registry">
+    <div class="section-title"><h2 id="registry">Реестр</h2><span>Записей: @Page.Students.Count</span></div>
+    <form class="filters" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        <label>ФИО или номер билета<input @bind:event="oninput" @bind="Search" placeholder="Введите поисковый запрос" /></label>
+        <label>Программа<select @bind="ProgramId"><option value="">Все программы</option>
+            @foreach (var p in Page.Programs) { <option value="@p.Id">@p.Code · @p.Name</option> }
+        </select></label>
+        <label>Группа<select @bind="GroupId"><option value="">Все группы</option>
+            @foreach (var g in Page.Groups) { <option value="@g.Id">@g.Name</option> }
+        </select></label>
+        <label>Статус<select @bind="FilterStatus"><option value="">Все статусы</option>
+            @foreach (var status in Enum.GetValues<StudentStatus>().Where(s => s != StudentStatus.None))
+            { <option value="@status">@StatusLabel(status)</option> }
+        </select></label>
+        <button type="submit" disabled="@Busy">Найти</button>
+    </form>
+    <div class="table-wrap">
+        <table><thead><tr><th>ФИО</th><th>Билет</th><th>Группа</th><th>Статус</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var row in Page.Students)
+        {
+            <tr><td><strong>@row.FullName</strong></td><td>@row.RecordBookNumber</td><td>@GroupName(row.StudyGroupId)</td>
+                <td><span class="status">@StatusLabel(row.Status)</span></td>
+                <td><button disabled="@Busy" @onclick="() => OpenAsync(row.Id)">Открыть</button></td></tr>
+        }
+        @if (Page.Students.Count == 0) { <tr><td colspan="5" class="empty">По текущим условиям студентов нет.</td></tr> }
+        </tbody></table>
+    </div>
+</section>
+
+@if (Card is { } card && Editor is null)
+{
+    <section class="panel" aria-labelledby="card">
+        <div class="section-title">
+            <h2 id="card">@card.Details.LastName @card.Details.FirstName @card.Details.MiddleName</h2>
+            <button @onclick="Close">Закрыть</button>
+        </div>
+        <dl class="facts">
+            <div><dt>Студенческий билет</dt><dd>@card.Details.RecordBookNumber</dd></div>
+            <div><dt>Группа</dt><dd>@GroupName(card.StudyGroupId)</dd></div>
+            <div><dt>Статус</dt><dd>@StatusLabel(card.Status)</dd></div>
+            <div><dt>Дата рождения</dt><dd>@card.Details.BirthDate.ToString("dd.MM.yyyy")</dd></div>
+            <div><dt>Гражданство</dt><dd>@card.Details.Citizenship</dd></div>
+            <div><dt>Пол</dt><dd>@card.Details.Gender</dd></div>
+            <div><dt>Дата зачисления</dt><dd>@card.Details.EnrollmentDate.ToString("dd.MM.yyyy")</dd></div>
+            <div><dt>Форма обучения</dt><dd>@card.Details.StudyForm</dd></div>
+            <div><dt>Основа обучения</dt><dd>@card.Details.FinancingType</dd></div>
+            <div><dt>Телефон</dt><dd>@(Shown(card.ContactInfo.Phone))</dd></div>
+            <div><dt>E-mail</dt><dd>@(Shown(card.ContactInfo.Email))</dd></div>
+            <div><dt>Дополнительный телефон</dt><dd>@Shown(card.ContactInfo.AdditionalPhone)</dd></div>
+            <div><dt>Адрес регистрации</dt><dd>@Shown(card.ContactInfo.RegistrationAddress)</dd></div>
+            <div><dt>Адрес проживания</dt><dd>@Shown(card.ContactInfo.ResidenceAddress)</dd></div>
+            <div><dt>Экстренный контакт</dt><dd>@Shown(card.ContactInfo.EmergencyContact)</dd></div>
+            <div><dt>Примечание</dt><dd>@Shown(card.Details.Comments)</dd></div>
+        </dl>
+        <h3>Предыдущее образование</h3>
+        <ul>@foreach (var item in card.PreviousEducations) {
+            <li>@item.InstitutionName, @item.GraduationYear · @item.EducationLevel · @item.DocumentType
+                @item.DocumentSeries @item.DocumentNumber · балл @item.AverageScore
+                @if (!string.IsNullOrWhiteSpace(item.Speciality)) { <span> · @item.Speciality</span> }
+            </li>
+        }</ul>
+        <h3>История движения</h3>
+        <div class="table-wrap"><table><thead><tr><th>Дата</th><th>Событие</th><th>Группа</th><th>Приказ</th><th>Причина</th></tr></thead>
+            <tbody>@foreach (var m in card.Movements) {
+                <tr><td>@m.EffectiveDate.ToString("dd.MM.yyyy")</td><td>@MovementLabel(m.MovementType)</td>
+                    <td>@GroupName(m.ToGroupId)</td><td>№ @m.Order.Number от @m.Order.OrderDate.ToString("dd.MM.yyyy")</td><td>@m.Reason</td></tr>
+            }</tbody>
+        </table></div>
+        <div class="actions">
+            <button disabled="@Busy" @onclick="Edit">Редактировать</button>
+            <button disabled="@Busy" @onclick="BeginMovement">Оформить движение</button>
+            <button class="danger" disabled="@Busy" @onclick="() => ConfirmDelete = true">Удалить карточку</button>
+        </div>
+        @if (ConfirmDelete)
+        {
+            <p>Карточка и её история будут удалены. Для отчисления оформите событие движения.</p>
+            <div class="actions"><button class="danger" disabled="@Busy" @onclick="DeleteAsync">Подтвердить удаление</button>
+                <button @onclick="() => ConfirmDelete = false">Отмена</button></div>
+        }
+        @if (Movement is { } movement)
+        {
+            <EditForm @key="movement" Model="movement" OnValidSubmit="MoveAsync" novalidate>
+                <FormValidation />
+                <fieldset disabled="@Busy">
+                    <legend>Событие движения</legend>
+                    <div class="fields">
+                        <div class="field"><label>Событие<select @bind="movement.Type">
+                            @foreach (var type in Enum.GetValues<MovementType>().Where(t => t != MovementType.Enrollment))
+                            { <option value="@type">@MovementLabel(type)</option> }
+                        </select></label><ValidationMessage For="() => movement.Type" aria-live="polite" /></div>
+                        @if (movement.Type == MovementType.Transfer)
+                        {
+                            <div class="field"><label>Новая группа<select @bind="movement.TargetGroupId"><option value="">Выберите группу</option>
+                                @foreach (var g in Page.Groups.Where(g => g.Id != card.StudyGroupId)) { <option value="@g.Id">@g.Name</option> }
+                            </select></label><ValidationMessage For="() => movement.TargetGroupId" aria-live="polite" /></div>
+                        }
+                        <div class="field"><label>Номер приказа<input @bind:event="oninput" @bind="movement.OrderNumber" /></label><ValidationMessage For="() => movement.OrderNumber" aria-live="polite" /></div>
+                        <div class="field"><label>Дата приказа<InputDate @bind-Value="movement.OrderDate" ParsingErrorMessage="Укажите корректную дату." /></label><ValidationMessage For="() => movement.OrderDate" aria-live="polite" /></div>
+                        <div class="field"><label>Дата вступления в силу<InputDate @bind-Value="movement.EffectiveDate" ParsingErrorMessage="Укажите корректную дату." /></label><ValidationMessage For="() => movement.EffectiveDate" aria-live="polite" /></div>
+                        <div class="field"><label>Причина<input @bind:event="oninput" @bind="movement.Reason" /></label><ValidationMessage For="() => movement.Reason" aria-live="polite" /></div>
+                    </div>
+                    <div class="actions"><button class="primary" type="submit">Сохранить движение</button>
+                        <button type="button" @onclick="() => Movement = null">Отмена</button></div>
+                </fieldset>
+            </EditForm>
+        }
+    </section>
+}
+@if (Editor is { } editor)
+{
+    <section class="panel"><h2>@(Card is null ? "Новая карточка" : "Редактирование карточки")</h2>
+        <StudentForm @key="editor" Model="editor" Groups="Page.Groups" Options="Options" OnRefreshCatalogs="RefreshCatalogsAsync" Creating="@(Card is null)" Busy="Busy"
+                     OnSave="SaveAsync" OnCancel="CancelEdit" />
+    </section>
+}

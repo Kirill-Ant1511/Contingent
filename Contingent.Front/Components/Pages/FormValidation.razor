@@ -1,0 +1,65 @@
+@using System.ComponentModel.DataAnnotations
+@using Contingent.Domain
+@implements IDisposable
+
+@code {
+    [CascadingParameter] private EditContext Context { get; set; } = default!;
+    [Parameter] public bool Creating { get; set; }
+
+    private ValidationMessageStore messages = default!;
+
+    protected override void OnInitialized()
+    {
+        messages = new ValidationMessageStore(Context);
+        Context.OnValidationRequested += Validate;
+        Context.OnFieldChanged += ClearField;
+    }
+
+    private void Validate(object? sender, ValidationRequestedEventArgs args)
+    {
+        messages.Clear();
+        ValidateObject(Context.Model);
+        if (Context.Model is StudentInput student)
+        {
+            ValidateObject(student.Details);
+            var contacts = student.ContactInfo;
+            contacts.Phone = Optional(contacts.Phone);
+            contacts.AdditionalPhone = Optional(contacts.AdditionalPhone);
+            contacts.Email = Optional(contacts.Email);
+            ValidateObject(contacts);
+            foreach (var document in student.PreviousEducations)
+                ValidateObject(document);
+            if (Creating)
+                AddResults(student, student.ValidateEnrollmentOrder());
+        }
+        Context.NotifyValidationStateChanged();
+    }
+
+    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private void ValidateObject(object model)
+    {
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(model, new ValidationContext(model), results, validateAllProperties: true);
+        AddResults(model, results);
+    }
+
+    private void AddResults(object model, IEnumerable<ValidationResult> results)
+    {
+        foreach (var result in results)
+            foreach (var field in result.MemberNames.DefaultIfEmpty(string.Empty))
+                messages.Add(new FieldIdentifier(model, field), result.ErrorMessage!);
+    }
+
+    private void ClearField(object? sender, FieldChangedEventArgs args)
+    {
+        messages.Clear(args.FieldIdentifier);
+        Context.NotifyValidationStateChanged();
+    }
+
+    public void Dispose()
+    {
+        Context.OnValidationRequested -= Validate;
+        Context.OnFieldChanged -= ClearField;
+    }
+}

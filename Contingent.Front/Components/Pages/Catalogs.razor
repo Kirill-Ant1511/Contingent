@@ -1,0 +1,158 @@
+@page "/catalogs"
+@using Contingent.Domain
+@inject IHttpClientFactory Clients
+
+<PageTitle>Справочники · Учёт контингента</PageTitle>
+<div class="page-title"><div><h1>Справочники</h1><p>Группы, программы и значения для карточки студента</p></div></div>
+
+@if (error is not null) { <div class="notice error" role="alert">@error</div> }
+@if (saved) { <div class="notice" role="status">Запись добавлена.</div> }
+@if (busy) { <p role="status">Загрузка…</p> }
+<button type="button" disabled="@busy" @onclick="ReloadAsync">Обновить справочники</button>
+
+<section class="panel">
+    <h2>Значения для карточки</h2>
+    <EditForm Model="option" OnValidSubmit="AddOptionAsync" novalidate>
+        <DataAnnotationsValidator />
+        <fieldset disabled="@busy">
+            <legend>Новое значение</legend>
+            <div class="fields">
+                <label>Справочник
+                    <InputSelect @bind-Value="option.Kind">
+                        @foreach (var (kind, label) in Labels) { <option value="@kind">@label</option> }
+                    </InputSelect>
+                </label>
+                <div class="field"><label>Название
+                    <InputText @bind-Value="option.Name" maxlength="@CatalogOptionInput.MaxLength(option.Kind)" /></label><ValidationMessage For="() => option.Name" /></div>
+            </div>
+            <div class="actions"><button class="primary" type="submit">Добавить значение</button></div>
+        </fieldset>
+    </EditForm>
+    <ul class="catalog-items">
+        @foreach (var item in catalog.Options.Where(x => x.Kind == option.Kind).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            <li>@item.Name</li>
+        }
+    </ul>
+</section>
+
+<section class="panel">
+    <h2>Учебные группы</h2>
+    <EditForm Model="group" OnValidSubmit="AddGroupAsync" novalidate>
+        <DataAnnotationsValidator />
+        <fieldset disabled="@busy">
+            <legend>Новая группа</legend>
+            <div class="fields">
+                <div class="field"><label>Название группы<InputText @bind-Value="group.Name" /></label><ValidationMessage For="() => group.Name" /></div>
+                <label>Образовательная программа
+                    <InputSelect @bind-Value="group.EducationalProgramId">
+                        <option value="@Guid.Empty">Выберите программу</option>
+                        @foreach (var item in catalog.Programs) { <option value="@item.Id">@item.Code · @item.Name</option> }
+                    </InputSelect>
+                </label>
+                <div class="field"><label>Год набора<InputNumber @bind-Value="group.AdmissionYear" ParsingErrorMessage="Введите год числом." /></label><ValidationMessage For="() => group.AdmissionYear" /></div>
+                <div class="field"><label>Курс<InputNumber @bind-Value="group.Course" ParsingErrorMessage="Введите курс числом." /></label><ValidationMessage For="() => group.Course" /></div>
+            </div>
+            <div class="actions"><button class="primary" type="submit">Добавить группу</button></div>
+        </fieldset>
+    </EditForm>
+    <div class="table-wrap">
+        <table><thead><tr><th>Название</th><th>Программа</th><th>Год набора</th><th>Курс</th></tr></thead>
+            <tbody>
+            @foreach (var item in catalog.Groups)
+            {
+                <tr><td>@item.Name</td><td>@catalog.Programs.FirstOrDefault(x => x.Id == item.EducationalProgramId)?.Name</td><td>@item.AdmissionYear</td><td>@item.Course</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Образовательные программы</h2>
+    <EditForm Model="program" OnValidSubmit="AddProgramAsync" novalidate>
+        <DataAnnotationsValidator />
+        <fieldset disabled="@busy">
+            <legend>Новая программа</legend>
+            <div class="fields">
+                <div class="field"><label>Код<InputText @bind-Value="program.Code" /></label><ValidationMessage For="() => program.Code" /></div>
+                <div class="field"><label>Название программы<InputText @bind-Value="program.Name" /></label><ValidationMessage For="() => program.Name" /></div>
+                <div class="field"><label>Уровень<InputText @bind-Value="program.Level" /></label><ValidationMessage For="() => program.Level" /></div>
+                <div class="field"><label>Срок обучения, лет<InputNumber @bind-Value="program.DurationYears" ParsingErrorMessage="Введите срок числом." /></label><ValidationMessage For="() => program.DurationYears" /></div>
+            </div>
+            <div class="actions"><button class="primary" type="submit">Добавить программу</button></div>
+        </fieldset>
+    </EditForm>
+    <div class="table-wrap">
+        <table><thead><tr><th>Код</th><th>Название</th><th>Уровень</th><th>Срок, лет</th></tr></thead>
+            <tbody>
+            @foreach (var item in catalog.Programs)
+            {
+                <tr><td>@item.Code</td><td>@item.Name</td><td>@item.Level</td><td>@item.DurationYears</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    private static readonly Dictionary<CatalogKind, string> Labels = new()
+    {
+        [CatalogKind.Gender] = "Пол",
+        [CatalogKind.Citizenship] = "Гражданство",
+        [CatalogKind.StudyForm] = "Форма обучения",
+        [CatalogKind.FinancingType] = "Основа обучения",
+        [CatalogKind.EducationLevel] = "Уровень образования",
+        [CatalogKind.Speciality] = "Специальность",
+        [CatalogKind.DocumentType] = "Вид документа"
+    };
+
+    private CatalogSnapshot catalog = new([], [], []);
+    private CatalogOptionInput option = new() { Kind = CatalogKind.Citizenship };
+    private GroupInput group = new();
+    private ProgramInput program = new();
+    private string? error;
+    private bool busy;
+    private bool saved;
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private Task ReloadAsync() => RunAsync(LoadAsync);
+    private Task AddOptionAsync() => SaveAsync("options", option, () => option = new() { Kind = option.Kind });
+    private Task AddGroupAsync() => SaveAsync("groups", group, () => group = new() { EducationalProgramId = group.EducationalProgramId });
+    private Task AddProgramAsync() => SaveAsync("programs", program, () => program = new());
+
+    private Task SaveAsync<T>(string route, T input, Action reset) => RunAsync(async client =>
+    {
+        using var response = await client.PostAsJsonAsync($"api/catalogs/{route}", input);
+        await RegistryResponse.CheckAsync(response);
+        reset();
+        saved = true;
+        await LoadAsync(client);
+    });
+
+    private async Task LoadAsync(HttpClient client) =>
+        catalog = (await client.GetFromJsonAsync<CatalogSnapshot>("api/catalogs"))!;
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        saved = false;
+        try
+        {
+            using var client = Clients.CreateClient("Registry");
+            await action(client);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.StatusCode is null ? "Не удалось связаться с API." : ex.Message;
+        }
+        catch (TaskCanceledException)
+        {
+            error = "API не ответил вовремя. Обновите список перед повторной отправкой.";
+        }
+        finally { busy = false; }
+    }
+}

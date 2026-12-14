@@ -1,0 +1,110 @@
+@using Contingent.Domain
+<EditForm Model="Model" OnValidSubmit="() => OnSave.InvokeAsync()" novalidate>
+<FormValidation Creating="Creating" />
+<fieldset disabled="@Busy" class="form-body">
+<div class="actions">
+    <a href="/catalogs" target="_blank" rel="noopener">Открыть справочники в новой вкладке</a>
+    <button type="button" @onclick="OnRefreshCatalogs">Обновить списки</button>
+</div>
+<fieldset><legend>Личные данные и обучение</legend><div class="fields">
+        <div class="field"><label>Фамилия<input @bind:event="oninput" type="text" @bind="Model.Details.LastName" /></label><ValidationMessage For="() => Model.Details.LastName" aria-live="polite" /></div>
+        <div class="field"><label>Имя<input @bind:event="oninput" type="text" @bind="Model.Details.FirstName" /></label><ValidationMessage For="() => Model.Details.FirstName" aria-live="polite" /></div>
+        <div class="field"><label>Отчество<input @bind:event="oninput" type="text"  @bind="Model.Details.MiddleName" /></label><ValidationMessage For="() => Model.Details.MiddleName" aria-live="polite" /></div>
+        <div class="field"><label>Дата рождения<InputDate @bind-Value="Model.Details.BirthDate" ParsingErrorMessage="Укажите корректную дату." /></label><ValidationMessage For="() => Model.Details.BirthDate" aria-live="polite" /></div>
+        <div class="field"><label>Пол<InputSelect @bind-Value="Model.Details.Gender">
+            <option value="">Выберите значение</option>
+            @Choices(CatalogKind.Gender, Model.Details.Gender)
+        </InputSelect></label><ValidationMessage For="() => Model.Details.Gender" aria-live="polite" /></div>
+        <div class="field"><label>Гражданство<InputSelect @bind-Value="Model.Details.Citizenship">
+            <option value="">Выберите значение</option>
+            @Choices(CatalogKind.Citizenship, Model.Details.Citizenship)
+        </InputSelect></label><ValidationMessage For="() => Model.Details.Citizenship" aria-live="polite" /></div>
+        <div class="field"><label>Номер билета<input @bind:event="oninput" type="text" @bind="Model.Details.RecordBookNumber" /></label><ValidationMessage For="() => Model.Details.RecordBookNumber" aria-live="polite" /></div>
+        <div class="field"><label>Дата зачисления<InputDate disabled="@(!Creating)" @bind-Value="Model.Details.EnrollmentDate" ParsingErrorMessage="Укажите корректную дату." /></label><ValidationMessage For="() => Model.Details.EnrollmentDate" aria-live="polite" /></div>
+        <div class="field"><label>Форма обучения<InputSelect @bind-Value="Model.Details.StudyForm">
+            <option value="">Выберите значение</option>
+            @Choices(CatalogKind.StudyForm, Model.Details.StudyForm)
+        </InputSelect></label><ValidationMessage For="() => Model.Details.StudyForm" aria-live="polite" /></div>
+        <div class="field"><label>Основа обучения<InputSelect @bind-Value="Model.Details.FinancingType">
+            <option value="">Выберите значение</option>
+            @Choices(CatalogKind.FinancingType, Model.Details.FinancingType)
+        </InputSelect></label><ValidationMessage For="() => Model.Details.FinancingType" aria-live="polite" /></div>
+        <div class="field"><label>Примечание<input @bind:event="oninput" type="text"  @bind="Model.Details.Comments" /></label><ValidationMessage For="() => Model.Details.Comments" aria-live="polite" /></div>
+<div class="field"><label>Группа<select @bind="Model.StudyGroupId" disabled="@(!Creating)">
+    <option value="@Guid.Empty">Выберите группу</option>
+    @foreach (var group in Groups) { <option value="@group.Id">@group.Name</option> }
+</select></label><ValidationMessage For="() => Model.StudyGroupId" aria-live="polite" /></div>
+</div></fieldset>
+<fieldset><legend>Контакты</legend><div class="fields">
+        <div class="field"><label>Телефон<input @bind:event="oninput" type="tel"  @bind="Model.ContactInfo.Phone" /></label><ValidationMessage For="() => Model.ContactInfo.Phone" aria-live="polite" /></div>
+        <div class="field"><label>Дополнительный телефон<input @bind:event="oninput" type="tel"  @bind="Model.ContactInfo.AdditionalPhone" /></label><ValidationMessage For="() => Model.ContactInfo.AdditionalPhone" aria-live="polite" /></div>
+        <div class="field"><label>E-mail<input @bind:event="oninput" type="email"  @bind="Model.ContactInfo.Email" /></label><ValidationMessage For="() => Model.ContactInfo.Email" aria-live="polite" /></div>
+        <div class="field"><label>Адрес регистрации<input @bind:event="oninput" type="text"  @bind="Model.ContactInfo.RegistrationAddress" /></label><ValidationMessage For="() => Model.ContactInfo.RegistrationAddress" aria-live="polite" /></div>
+        <div class="field"><label>Адрес проживания<input @bind:event="oninput" type="text"  @bind="Model.ContactInfo.ResidenceAddress" /></label><ValidationMessage For="() => Model.ContactInfo.ResidenceAddress" aria-live="polite" /></div>
+        <div class="field"><label>Экстренный контакт<input @bind:event="oninput" type="text"  @bind="Model.ContactInfo.EmergencyContact" /></label><ValidationMessage For="() => Model.ContactInfo.EmergencyContact" aria-live="polite" /></div>
+</div></fieldset>
+<fieldset><legend>Предыдущее образование</legend>
+<ValidationMessage For="() => Model.PreviousEducations" aria-live="polite" />
+@foreach (var document in Model.PreviousEducations)
+{
+    <div class="education" @key="document">
+    <div class="fields">
+        <div class="field"><label>Уровень образования<InputSelect @bind-Value="document.EducationLevel">
+            <option value="">Выберите значение</option>
+            @Choices(CatalogKind.EducationLevel, document.EducationLevel)
+        </InputSelect></label><ValidationMessage For="() => document.EducationLevel" aria-live="polite" /></div>
+        <div class="field"><label>Учебное заведение<input type="text" maxlength="250" @bind:event="oninput" @bind="document.InstitutionName" /></label><ValidationMessage For="() => document.InstitutionName" aria-live="polite" /></div>
+        <div class="field"><label>Год окончания<InputNumber min="1900" max="2100" @bind-Value="document.GraduationYear" ParsingErrorMessage="Введите число." /></label><ValidationMessage For="() => document.GraduationYear" aria-live="polite" /></div>
+        <div class="field"><label>Специальность<InputSelect @bind-Value="document.Speciality">
+            <option value="">Без специальности</option>
+            @Choices(CatalogKind.Speciality, document.Speciality)
+        </InputSelect></label><ValidationMessage For="() => document.Speciality" aria-live="polite" /></div>
+        <div class="field"><label>Вид документа<InputSelect @bind-Value="document.DocumentType">
+            <option value="">Выберите значение</option>
+            @Choices(CatalogKind.DocumentType, document.DocumentType)
+        </InputSelect></label><ValidationMessage For="() => document.DocumentType" aria-live="polite" /></div>
+        <div class="field"><label>Серия<input @bind:event="oninput" type="text"  @bind="document.DocumentSeries" /></label><ValidationMessage For="() => document.DocumentSeries" aria-live="polite" /></div>
+        <div class="field"><label>Номер<input @bind:event="oninput" type="text" @bind="document.DocumentNumber" /></label><ValidationMessage For="() => document.DocumentNumber" aria-live="polite" /></div>
+        <div class="field"><label>Средний балл<InputNumber min="0" max="5" step="0.01" @bind-Value="document.AverageScore" ParsingErrorMessage="Введите число." /></label><ValidationMessage For="() => document.AverageScore" aria-live="polite" /></div>
+    </div>
+    <button type="button" disabled="@(Model.PreviousEducations.Count < 2)" @onclick="() => Model.PreviousEducations.Remove(document)">Убрать документ</button>
+    </div>
+}
+<button type="button" @onclick="() => Model.PreviousEducations.Add(new())">Добавить документ</button>
+</fieldset>
+@if (Creating)
+{
+    <fieldset><legend>Приказ о зачислении</legend>
+        <div class="fields">
+            <div class="field"><label>Номер приказа<input @bind:event="oninput" @bind="Model.OrderNumber" /></label><ValidationMessage For="() => Model.OrderNumber" aria-live="polite" /></div>
+            <div class="field"><label>Дата приказа<InputDate @bind-Value="Model.OrderDate" ParsingErrorMessage="Укажите корректную дату." /></label><ValidationMessage For="() => Model.OrderDate" aria-live="polite" /></div>
+        </div>
+    </fieldset>
+}
+<div class="actions"><button class="primary" type="submit">Сохранить карточку</button>
+    <button type="button" @onclick="OnCancel">Отмена</button></div>
+</fieldset>
+</EditForm>
+
+@code {
+    [Parameter, EditorRequired] public StudentInput Model { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<StudyGroup> Groups { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<CatalogOption> Options { get; set; } = [];
+    [Parameter] public EventCallback OnRefreshCatalogs { get; set; }
+    [Parameter] public bool Creating { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private RenderFragment Choices(CatalogKind kind, string current) => @<text>
+        @{
+            var names = Options.Where(option => option.Kind == kind).Select(option => option.Name);
+            if (!string.IsNullOrEmpty(current))
+                names = names.Append(current);
+        }
+        @foreach (var name in names.Distinct().OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            <option value="@name">@name</option>
+        }
+    </text>;
+}
